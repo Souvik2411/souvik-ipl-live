@@ -1,5 +1,6 @@
 import type { TeamDTO } from '@ipl/shared';
 import { plural } from '../lib/format';
+import { brandOf } from '../lib/teamBrand';
 import { TeamBadge } from './TeamBadge';
 
 export function DiscoverTeams({ teams, onFollow, pendingId }: { teams: TeamDTO[]; onFollow: (t: TeamDTO) => void; pendingId?: string }) {
@@ -9,10 +10,14 @@ export function DiscoverTeams({ teams, onFollow, pendingId }: { teams: TeamDTO[]
   return (
     <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
       {teams.map((t) => (
-        <li key={t.id} className="flex items-center gap-3 rounded-2xl border border-line bg-white p-3 shadow-sm">
-          <TeamBadge short={t.short} />
+        <li
+          key={t.id}
+          className="flex items-center gap-3 rounded-2xl border border-l-4 border-line bg-white p-3 shadow-sm transition-shadow hover:shadow-md"
+          style={{ borderLeftColor: brandOf(t.short).primary }}
+        >
+          <TeamBadge short={t.short} size="lg" />
           <div className="min-w-0 flex-1">
-            <p className="truncate font-black">{t.name}</p>
+            <p className="leading-tight font-black">{t.name}</p>
             <p className="truncate text-xs text-ink-3">
               {plural(t.titles, 'title')} · {t.captain}
             </p>

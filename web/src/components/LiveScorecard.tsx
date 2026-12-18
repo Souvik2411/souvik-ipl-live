@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import type { MatchDTO, MatchEvent } from '@ipl/shared';
 import { economy, strikeRate } from '../lib/format';
+import { brandOf } from '../lib/teamBrand';
+import { TeamBadge } from './TeamBadge';
 import type { SocketStatus } from '../realtime/useSocket';
 
 const BIG_MOMENTS = {
@@ -78,6 +80,7 @@ export function LiveScorecard({ match, status, snapshotSeq }: { match: MatchDTO 
     );
   }
 
+  const batting = brandOf(match.battingTeam.short);
   const [legal = 0, partial = 0] = match.overs.split('.').map(Number);
   const progress = ((legal * 6 + partial) / (match.totalOvers * 6)) * 100;
   const overRuns = match.thisOver.reduce((sum, b) => sum + (b === 'Wd' ? 1 : Number(b) || 0), 0);
@@ -87,12 +90,22 @@ export function LiveScorecard({ match, status, snapshotSeq }: { match: MatchDTO 
   return (
     <section aria-label="Live match" className="overflow-hidden rounded-2xl border border-line shadow-sm">
       {/* ---------- dark header ---------- */}
-      <div className={`relative bg-panel px-5 pt-4 pb-5 text-white sm:px-6 ${moment?.kind === 'WICKET' ? 'animate-shake' : ''}`}>
+      <div
+        className={`relative bg-panel px-5 pt-4 pb-5 text-white transition-[background] duration-700 sm:px-6 ${moment?.kind === 'WICKET' ? 'animate-shake' : ''}`}
+        style={{
+          // The batting side's colours wash in from the right; the score itself stays on dark for contrast.
+          background: `linear-gradient(110deg, var(--color-panel) 0%, var(--color-panel) 45%, color-mix(in srgb, ${batting.primary} 55%, var(--color-panel)) 100%)`,
+        }}
+      >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2.5">
             <StatusPill match={match} />
-            <span className="truncate text-sm text-white/70">
-              {match.battingTeam.name} v {match.bowlingTeam.name}
+            <span className="flex min-w-0 items-center gap-1.5 truncate text-sm text-white/75">
+              <TeamBadge short={match.battingTeam.short} size="sm" />
+              <span className="truncate">{match.battingTeam.name}</span>
+              <span className="text-white/40">v</span>
+              <TeamBadge short={match.bowlingTeam.short} size="sm" />
+              <span className="hidden truncate sm:inline">{match.bowlingTeam.name}</span>
             </span>
           </div>
           <span className="flex items-center gap-1.5 text-xs text-white/60">
@@ -102,8 +115,8 @@ export function LiveScorecard({ match, status, snapshotSeq }: { match: MatchDTO 
         </div>
 
         <div className="mt-4 flex flex-wrap items-end justify-between gap-4">
-          <p className="flex items-baseline gap-3" aria-live="off">
-            <span className="text-lg font-bold text-white/60">{match.battingTeam.short}</span>
+          <p className="flex items-center gap-3" aria-live="off">
+            <TeamBadge short={match.battingTeam.short} size="xl" title={match.battingTeam.name} />
             <span className="text-5xl font-black tabular-nums sm:text-6xl">
               {match.runs}/{match.wickets}
             </span>

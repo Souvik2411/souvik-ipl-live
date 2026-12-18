@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react';
 import { TEAM_SHORTS } from '@ipl/shared';
+import { TEAM_BRAND } from '../lib/teamBrand';
+import { TeamBadge } from './TeamBadge';
 import { Logo } from './TopBar';
 
 export function AuthLayout({ children, eyebrow }: { children: ReactNode; eyebrow?: string }) {
@@ -21,10 +23,20 @@ export function AuthLayout({ children, eyebrow }: { children: ReactNode; eyebrow
             the ones you missed while away.
           </p>
         </div>
-        <ul className="hidden grid-cols-5 gap-2 sm:grid lg:max-w-lg" aria-label="IPL teams">
-          {TEAM_SHORTS.map((s) => (
-            <li key={s} className="rounded-lg border border-white/15 py-2 text-center text-xs font-black tracking-wide text-white/90">
-              {s}
+        <ul className="grid grid-cols-5 gap-x-2 gap-y-4 lg:max-w-lg" aria-label="The 10 IPL teams">
+          {TEAM_SHORTS.map((s, i) => (
+            <li
+              key={s}
+              className="animate-slide-in group flex flex-col items-center gap-1.5"
+              style={{ animationDelay: `${i * 45}ms` }}
+              title={TEAM_BRAND[s].name}
+            >
+              <span className="transition-transform duration-200 group-hover:-translate-y-1 group-hover:scale-105">
+                <TeamBadge short={s} size="xl" title={TEAM_BRAND[s].name} />
+              </span>
+              <span className="hidden text-center text-[11px] leading-tight text-white/55 sm:block">
+                {TEAM_BRAND[s].city}
+              </span>
             </li>
           ))}
         </ul>
