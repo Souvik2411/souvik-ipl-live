@@ -23,27 +23,20 @@ export function AuthLayout({ children, eyebrow }: { children: ReactNode; eyebrow
             ones you missed while away.
           </p>
         </div>
-        <div className="lg:max-w-lg">
-          <ul className="grid grid-cols-5 gap-x-2 gap-y-4" aria-label="The 10 IPL teams">
-            {TEAM_SHORTS.map((s, i) => (
-              <li
-                key={s}
-                className="animate-slide-in group flex flex-col items-center gap-1.5"
-                style={{ animationDelay: `${i * 45}ms` }}
-                title={TEAM_BRAND[s].name}
-              >
-                <span className="transition-transform duration-200 group-hover:-translate-y-1 group-hover:scale-105">
-                  <TeamBadge short={s} size="xl" title={TEAM_BRAND[s].name} />
-                </span>
-                <span className="hidden text-center text-[11px] leading-tight text-white/55 sm:block">{TEAM_BRAND[s].city}</span>
-              </li>
-            ))}
-          </ul>
-          <p className="mt-6 text-[11px] leading-snug text-white/40">
-            Team names and logos are trademarks of their respective franchises. Unofficial demo project, not affiliated with the IPL or
-            BCCI.
-          </p>
-        </div>
+        <ul className="grid grid-cols-5 gap-3 lg:max-w-lg" aria-label="The 10 IPL teams">
+          {TEAM_SHORTS.map((s, i) => (
+            <li
+              key={s}
+              className="animate-slide-in group flex justify-center"
+              style={{ animationDelay: `${i * 45}ms` }}
+              title={TEAM_BRAND[s].name}
+            >
+              <span className="transition-transform duration-200 group-hover:-translate-y-1 group-hover:scale-105">
+                <TeamBadge short={s} size="xl" title={TEAM_BRAND[s].name} />
+              </span>
+            </li>
+          ))}
+        </ul>
       </aside>
       <main className="flex items-center justify-center px-6 py-12">{children}</main>
     </div>
