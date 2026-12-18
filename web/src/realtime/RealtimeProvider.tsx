@@ -1,6 +1,6 @@
 import { createContext, useContext, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { FIELD_LABELS, type ServerMessage, type TeamDTO } from '@ipl/shared';
+import type { ServerMessage, TeamDTO } from '@ipl/shared';
 import { playChime } from '../lib/sound';
 import { prependNotification, qk } from '../lib/queries';
 import { useToast } from '../components/Toasts';
@@ -42,12 +42,7 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
         case 'notification': {
           const n = msg.notification;
           prependNotification(qc, n);
-          const [first] = n.changes;
-          toast({
-            team: n.teamShort,
-            title: n.changes.length === 1 ? `${n.teamShort}: ${FIELD_LABELS[first!.field]} updated` : `${n.teamShort}: ${n.changes.length} fields updated`,
-            body: n.changes.map((c) => `${FIELD_LABELS[c.field]}: ${c.value}`).join(' · '),
-          });
+          toast({ team: n.teamShort, title: n.headline, body: n.message });
           playChime();
           break;
         }

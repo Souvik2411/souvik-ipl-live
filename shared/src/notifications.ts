@@ -30,6 +30,8 @@ export interface SubscriptionDTO {
 export interface FieldChange {
   field: NotifiableField;
   value: string | number;
+  /** Value before the change (absent on notifications created before this was recorded). */
+  from?: string | number;
 }
 
 export interface NotificationDTO {
@@ -37,6 +39,10 @@ export interface NotificationDTO {
   teamId: string;
   teamShort: TeamShort;
   teamName: string;
+  /** Fan-style headline, e.g. "👑 CSK have a new captain!" */
+  headline: string;
+  /** One or two friendly sentences under the headline. */
+  message: string;
   /** All fields changed by ONE database update. */
   changes: FieldChange[];
   read: boolean;

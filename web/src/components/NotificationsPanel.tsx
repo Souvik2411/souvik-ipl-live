@@ -5,7 +5,7 @@ import { useMarkAllRead, useMarkRead, useNotifications } from '../lib/queries';
 import { TeamBadge } from './TeamBadge';
 
 function NotificationItem({ n, now, onRead }: { n: NotificationDTO; now: number; onRead: () => void }) {
-  const single = n.changes.length === 1 ? n.changes[0]! : null;
+  const details = n.changes.map((c) => `${FIELD_LABELS[c.field]} ${c.value}`).join(', ');
   return (
     <li>
       <button
@@ -13,29 +13,35 @@ function NotificationItem({ n, now, onRead }: { n: NotificationDTO; now: number;
         className={`animate-slide-in flex w-full gap-3 rounded-xl px-3 py-3 text-left transition-colors hover:bg-canvas ${
           n.read ? '' : 'bg-brand-50/60'
         }`}
-        aria-label={`${n.teamName}: ${n.changes.map((c) => `${FIELD_LABELS[c.field]} ${c.value}`).join(', ')}${n.read ? '' : ' (unread)'}`}
+        aria-label={`${n.headline} ${n.message} ${details}${n.read ? '' : ' (unread)'}`}
       >
         <TeamBadge short={n.teamShort} size="sm" />
         <div className="min-w-0 flex-1">
           <div className="flex items-start justify-between gap-2">
-            <p className="text-sm font-bold">
-              {single ? `${FIELD_LABELS[single.field]} updated` : `${n.changes.length} fields updated`}
-            </p>
+            <p className="text-sm leading-snug font-black">{n.headline}</p>
             {!n.read && <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-brand" aria-hidden />}
           </div>
-          {single ? (
-            <p className="text-sm font-black text-ink">{single.value}</p>
-          ) : (
-            <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-6 gap-y-0.5 text-sm">
-              {n.changes.map((c) => (
-                <div key={c.field} className="contents">
-                  <dt className="text-ink-2">{FIELD_LABELS[c.field]}</dt>
-                  <dd className="font-black">{c.value}</dd>
-                </div>
-              ))}
-            </dl>
-          )}
-          <p className="mt-1 text-xs text-ink-3">
+          <p className="mt-0.5 text-sm leading-snug text-ink-2">{n.message}</p>
+          {/* Every changed field and its new value (the grouped record of the update). */}
+          <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-4 gap-y-0.5 rounded-lg bg-canvas/80 px-2.5 py-1.5 text-xs">
+            {n.changes.map((c) => (
+              <div key={c.field} className="contents">
+                <dt className="text-ink-2">{FIELD_LABELS[c.field]}</dt>
+                <dd className="min-w-0 truncate">
+                  {c.from !== undefined && (
+                    <>
+                      <span className="text-ink-3">{c.from}</span>
+                      <span className="px-1 text-ink-3" aria-label="changed to">
+                        →
+                      </span>
+                    </>
+                  )}
+                  <span className="font-black">{c.value}</span>
+                </dd>
+              </div>
+            ))}
+          </dl>
+          <p className="mt-1.5 text-xs text-ink-3">
             {n.teamName} · <time dateTime={n.createdAt}>{timeAgo(n.createdAt, now)}</time>
           </p>
         </div>

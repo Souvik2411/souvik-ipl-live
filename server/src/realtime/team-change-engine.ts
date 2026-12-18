@@ -1,6 +1,7 @@
 import type { Types } from 'mongoose';
 import type { ChangeStreamDocument, Document } from 'mongodb';
 import {
+  notificationCopy,
   NOTIFIABLE_FIELDS,
   type FieldChange,
   type NotifiableField,
@@ -34,12 +35,12 @@ export function pickNotifiable(doc: Record<string, unknown> | undefined): TeamVa
   return out;
 }
 
-/** Fields whose value differs from the last-known snapshot, in canonical order. */
+/** Fields whose value differs from the last-known snapshot, in canonical order, with their old value. */
 export function diffValues(next: TeamValues, previous: TeamValues | undefined): FieldChange[] {
-  return NOTIFIABLE_FIELDS.filter((f) => f in next && (!previous || previous[f] !== next[f])).map((field) => ({
-    field,
-    value: next[field]!,
-  }));
+  return NOTIFIABLE_FIELDS.filter((f) => f in next && (!previous || previous[f] !== next[f])).map((field) => {
+    const from = previous?.[field];
+    return from === undefined ? { field, value: next[field]! } : { field, value: next[field]!, from };
+  });
 }
 
 /** Field-level subscriptions: empty list = everything. */
@@ -107,9 +108,19 @@ async function fanOut(args: {
   const subscriptions = await SubscriptionModel.find({ teamId }, { userId: 1, fields: 1 }).lean();
 
   const now = new Date();
+  // Subscribers with the same field filter see the same changes, so write the wording once per filter.
+  // Seeded by the event id: every follower reads the same line, and a replay writes identical text.
+  const copyCache = new Map<string, { headline: string; message: string }>();
+  const copyFor = (subset: FieldChange[]) => {
+    const key = subset.map((c) => c.field).join(',');
+    let copy = copyCache.get(key);
+    if (!copy) copyCache.set(key, (copy = notificationCopy({ teamShort, teamName, changes: subset, seed: eventId })));
+    return copy;
+  };
   const pending = subscriptions
     .map((sub) => ({ userId: sub.userId, changes: changesForSubscriber(changes, sub.fields) }))
-    .filter((n) => n.changes.length > 0);
+    .filter((n) => n.changes.length > 0)
+    .map((n) => ({ ...n, ...copyFor(n.changes) }));
   if (pending.length === 0) return;
 
   // Persist FIRST (so offline users get it on next login), then push to whoever is online.
@@ -118,7 +129,18 @@ async function fanOut(args: {
       updateOne: {
         filter: { userId: n.userId, eventId },
         update: {
-          $setOnInsert: { userId: n.userId, eventId, teamId, teamShort, teamName, changes: n.changes, read: false, createdAt: now },
+          $setOnInsert: {
+            userId: n.userId,
+            eventId,
+            teamId,
+            teamShort,
+            teamName,
+            headline: n.headline,
+            message: n.message,
+            changes: n.changes,
+            read: false,
+            createdAt: now,
+          },
         },
         upsert: true,
         timestamps: false,
@@ -133,7 +155,17 @@ async function fanOut(args: {
     const userId = String(n.userId);
     pusher.sendToUser(userId, {
       type: 'notification',
-      notification: toNotificationDTO({ _id: id, teamId, teamShort, teamName, changes: n.changes, read: false, createdAt: now }),
+      notification: toNotificationDTO({
+        _id: id,
+        teamId,
+        teamShort,
+        teamName,
+        headline: n.headline,
+        message: n.message,
+        changes: n.changes,
+        read: false,
+        createdAt: now,
+      }),
     });
   }
 }

@@ -14,8 +14,10 @@ import { FakePusher, eventually, seedTeams, settle, signUp } from './helpers';
 describe('pure helpers', () => {
   it('diffValues reports only fields that actually changed, in canonical order', () => {
     expect(diffValues({ points: 20, wins: 10, captain: 'X' }, { points: 19, wins: 10, captain: 'X' })).toEqual([
-      { field: 'points', value: 20 },
+      { field: 'points', value: 20, from: 19 },
     ]);
+    // No snapshot yet: nothing to compare against, so no `from`.
+    expect(diffValues({ wins: 3 }, undefined)).toEqual([{ field: 'wins', value: 3 }]);
   });
 
   it('changesForSubscriber: empty filter = everything, otherwise only followed fields', () => {
@@ -59,11 +61,14 @@ describe('team change engine (real change streams on an in-memory replica set)',
       const list = await NotificationModel.find({ userId: rahul.id }).lean();
       expect(list).toHaveLength(1);
       expect(list[0]!.changes).toEqual([
-        { field: 'wins', value: 10 },
-        { field: 'losses', value: 5 },
-        { field: 'points', value: 20 },
+        { field: 'wins', value: 10, from: teams.RCB!.wins },
+        { field: 'losses', value: 5, from: teams.RCB!.losses },
+        { field: 'points', value: 20, from: teams.RCB!.points },
       ]);
       expect(list[0]!.read).toBe(false);
+      // Friendly wording is written once, at creation, and stored with the notification.
+      expect(list[0]!.headline).toMatch(/RCB/);
+      expect(list[0]!.message).toBeTruthy();
     });
     expect(pusher.notificationsFor(rahul.id)).toHaveLength(1);
   });
@@ -83,7 +88,8 @@ describe('team change engine (real change streams on an in-memory replica set)',
     await TeamModel.collection.updateOne({ short: 'CSK' }, { $set: { captain: 'MS Dhoni', wins: 5 } });
     await eventually(async () => {
       const [n] = await NotificationModel.find({ userId: captainOnly.id }).lean();
-      expect(n?.changes).toEqual([{ field: 'captain', value: 'MS Dhoni' }]);
+      expect(n?.changes).toEqual([{ field: 'captain', value: 'MS Dhoni', from: teams.CSK!.captain }]);
+      expect(n?.headline).toMatch(/captain|skipper|lead/i);
     });
   });
 
@@ -96,7 +102,7 @@ describe('team change engine (real change streams on an in-memory replica set)',
 
     await eventually(async () => {
       const [n] = await NotificationModel.find({ userId: fan.id }).lean();
-      expect(n?.changes).toEqual([{ field: 'headCoach', value: 'Shane Bond' }]);
+      expect(n?.changes).toEqual([{ field: 'headCoach', value: 'Shane Bond', from: teams.MI!.headCoach }]);
     });
   });
 
@@ -121,7 +127,7 @@ describe('team change engine (real change streams on an in-memory replica set)',
     await eventually(async () => {
       const res = await request(app).get('/api/notifications').set('Cookie', offline.cookie);
       expect(res.body.unreadCount).toBe(1);
-      expect(res.body.items[0].changes).toEqual([{ field: 'captain', value: 'Travis Head' }]);
+      expect(res.body.items[0].changes).toEqual([{ field: 'captain', value: 'Travis Head', from: teams.SRH!.captain }]);
     });
   });
 
@@ -140,7 +146,7 @@ describe('team change engine (real change streams on an in-memory replica set)',
     await watcher.ready;
     await eventually(async () => {
       const latest = await NotificationModel.findOne({ userId: fan.id }).sort({ createdAt: -1 }).lean();
-      expect(latest?.changes).toEqual([{ field: 'captain', value: 'Riyan Parag' }]);
+      expect(latest?.changes).toEqual([{ field: 'captain', value: 'Riyan Parag', from: teams.RR!.captain }]);
     });
   });
 

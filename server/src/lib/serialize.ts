@@ -1,5 +1,6 @@
 import type { Types } from 'mongoose';
 import {
+  notificationCopy,
   TEAM_SHORTS,
   type FieldChange,
   type NotifiableField,
@@ -61,18 +62,31 @@ interface NotificationLike {
   teamId: Types.ObjectId | string;
   teamShort: string;
   teamName: string;
-  changes: { field: string; value: unknown }[];
+  changes: { field: string; value: unknown; from?: unknown }[];
+  headline?: string | null;
+  message?: string | null;
   read: boolean;
   createdAt: Date;
 }
 
 export function toNotificationDTO(n: NotificationLike): NotificationDTO {
+  const changes: FieldChange[] = n.changes.map((c) => ({
+    field: c.field as NotifiableField,
+    value: c.value as FieldChange['value'],
+    ...(c.from !== undefined && c.from !== null ? { from: c.from as FieldChange['value'] } : {}),
+  }));
+  // Notifications saved before friendly wording existed get it here, seeded by their id so it's stable.
+  const copy =
+    n.headline && n.message
+      ? { headline: n.headline, message: n.message }
+      : notificationCopy({ teamShort: n.teamShort, teamName: n.teamName, changes, seed: String(n._id) });
   return {
     id: String(n._id),
     teamId: String(n.teamId),
     teamShort: n.teamShort as TeamShort,
     teamName: n.teamName,
-    changes: n.changes.map((c) => ({ field: c.field as NotifiableField, value: c.value as FieldChange['value'] })),
+    ...copy,
+    changes,
     read: n.read,
     createdAt: n.createdAt.toISOString(),
   };

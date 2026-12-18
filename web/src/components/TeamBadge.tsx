@@ -18,8 +18,8 @@ export function TeamBadge({ short, size = 'md', title }: { short: string; size?:
       decoding="async"
       draggable={false}
       className="shrink-0 select-none object-cover shadow-sm ring-1 ring-black/5"
-      // ~22% corner radius reads as an app icon at every size; team colour shows while loading
-      style={{ borderRadius: Math.round(px * 0.22), background: primary }}
+      // Fixed size (so flex rows can't stretch it), ~22% radius reads as an app icon, team colour shows while loading
+      style={{ width: px, height: px, borderRadius: Math.round(px * 0.22), background: primary }}
     />
   );
 }
