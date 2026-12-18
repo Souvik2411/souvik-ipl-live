@@ -49,10 +49,17 @@ export const notificationListQuerySchema = z.object({
   before: z.iso.datetime().optional(),
 });
 
+export interface TeamNotificationCount {
+  total: number;
+  unread: number;
+}
+
 export interface NotificationPage {
   items: NotificationDTO[];
   unreadCount: number;
   nextCursor: string | null;
+  /** Per-team counts (keyed by teamId). Only on the first page. */
+  byTeam?: Record<string, TeamNotificationCount>;
 }
 
 // ---------- Admin ----------

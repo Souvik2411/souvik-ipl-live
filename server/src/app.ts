@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import express from 'express';
 import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
@@ -61,6 +63,19 @@ export function createApp(deps: AppDeps = {}) {
   app.use('/api/admin', adminRouter);
 
   app.use('/api', notFoundHandler);
+
+  // Production: this server also serves the built web app, so everything is one origin
+  // (cookies stay first-party, WebSockets need no CORS). In dev, Vite serves the web app instead.
+  const webDist = path.resolve(process.cwd(), '../web/dist');
+  if (env.NODE_ENV === 'production' && fs.existsSync(webDist)) {
+    app.use(express.static(webDist, { index: false, maxAge: '1y', immutable: true }));
+    // SPA fallback: client-side routes (/admin, /register...) all get index.html, never cached.
+    app.get(/^(?!\/api\/).*/, (_req, res) => {
+      res.setHeader('Cache-Control', 'no-cache');
+      res.sendFile(path.join(webDist, 'index.html'));
+    });
+  }
+
   app.use(errorHandler);
 
   return app;

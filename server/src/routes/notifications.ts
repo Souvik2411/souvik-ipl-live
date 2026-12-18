@@ -15,14 +15,21 @@ notificationsRouter.get('/', async (req, res) => {
   const { limit, before } = notificationListQuerySchema.parse(req.query);
 
   const filter = { userId: user._id, ...(before ? { createdAt: { $lt: new Date(before) } } : {}) };
-  const [docs, unreadCount] = await Promise.all([
+  const [docs, unreadCount, perTeam] = await Promise.all([
     NotificationModel.find(filter).sort({ createdAt: -1, _id: -1 }).limit(limit + 1).lean(),
     NotificationModel.countDocuments({ userId: user._id, read: false }),
+    before
+      ? Promise.resolve(null)
+      : NotificationModel.aggregate<{ _id: unknown; total: number; unread: number }>([
+          { $match: { userId: user._id } },
+          { $group: { _id: '$teamId', total: { $sum: 1 }, unread: { $sum: { $cond: ['$read', 0, 1] } } } },
+        ]),
   ]);
 
   const hasMore = docs.length > limit;
   const items = docs.slice(0, limit).map(toNotificationDTO);
   const page: NotificationPage = { items, unreadCount, nextCursor: hasMore ? items.at(-1)!.createdAt : null };
+  if (perTeam) page.byTeam = Object.fromEntries(perTeam.map((t) => [String(t._id), { total: t.total, unread: t.unread }]));
   res.json(page);
 });
 
