@@ -1,0 +1,27 @@
+# Render Blueprint: one web service serves the API, both WebSockets and the built web app
+# (same origin, so session cookies stay first-party and WebSockets need no CORS).
+services:
+  - type: web
+    name: souvik-ipl-live
+    runtime: node
+    plan: free
+    region: singapore # closest Render region to the Atlas cluster (Mumbai)
+    # Dev dependencies (Vite, tsup) are needed to build, even though NODE_ENV=production.
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: MONGODB_URI
+        sync: false # secret: entered in the Render dashboard, never committed
+      - key: MONGODB_DB
+        value: ipl_live
+      - key: JWT_SECRET
+        generateValue: true # Render generates a random production-only secret
+      - key: CLIENT_ORIGIN
+        value: https://souvik-ipl-live.onrender.com
+      # The test-only in-memory MongoDB isn't needed on the server: skip its download.
+      - key: MONGOMS_DISABLE_POSTINSTALL
+        value: "1"

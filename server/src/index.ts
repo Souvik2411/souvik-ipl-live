@@ -6,6 +6,7 @@ import { logger } from './lib/logger';
 import { Hub } from './realtime/hub';
 import { ScoreHub } from './realtime/score-hub';
 import { currentScore, startScoreStream } from './realtime/score-stream';
+import { startNotificationRelay } from './realtime/notification-relay';
 import { startTeamWatcher, type TeamWatcher } from './realtime/team-change-engine';
 import type { WatcherHandle } from './realtime/change-stream';
 import { startMatchSimulator } from './simulator/runner';
@@ -15,6 +16,7 @@ const scoreHub = new ScoreHub(currentScore);
 const server = http.createServer(createApp({ hub }));
 let teamWatcher: TeamWatcher | undefined;
 let scoreStream: WatcherHandle | undefined;
+let relay: WatcherHandle | undefined;
 let simulator: ReturnType<typeof startMatchSimulator> | undefined;
 
 // WebSocket routing: one upgrade handler per path; anything else is refused.
@@ -36,9 +38,10 @@ server.on('upgrade', (req, socket, head) => {
 
 async function main() {
   await connectDB();
+  relay = startNotificationRelay(hub);
   teamWatcher = startTeamWatcher(hub);
   scoreStream = startScoreStream(scoreHub);
-  await Promise.all([teamWatcher.ready, scoreStream.ready]);
+  await Promise.all([relay.ready, teamWatcher.ready, scoreStream.ready]);
   if (env.SIMULATOR === 'on') simulator = startMatchSimulator();
   server.listen(env.PORT, () => logger.info({ port: env.PORT }, 'HTTP server listening'));
 }
@@ -54,7 +57,7 @@ async function shutdown(signal: string) {
   simulator?.stop();
   scoreHub.close();
   await hub.close();
-  await Promise.all([teamWatcher?.stop(), scoreStream?.stop()]);
+  await Promise.all([teamWatcher?.stop(), scoreStream?.stop(), relay?.stop()]);
   await disconnectDB();
   process.exit(0);
 }

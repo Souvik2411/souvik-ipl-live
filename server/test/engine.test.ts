@@ -9,6 +9,8 @@ import {
   startTeamWatcher,
   type TeamWatcher,
 } from '../src/realtime/team-change-engine';
+import type { WatcherHandle } from '../src/realtime/change-stream';
+import { startNotificationRelay } from '../src/realtime/notification-relay';
 import { FakePusher, eventually, seedTeams, settle, signUp } from './helpers';
 
 describe('pure helpers', () => {
@@ -35,17 +37,19 @@ describe('team change engine (real change streams on an in-memory replica set)',
   const app = createApp();
   let pusher: FakePusher;
   let watcher: TeamWatcher;
+  let relay: WatcherHandle;
   let teams: Awaited<ReturnType<typeof seedTeams>>;
 
   beforeEach(async () => {
     teams = await seedTeams();
     pusher = new FakePusher();
+    relay = startNotificationRelay(pusher);
     watcher = startTeamWatcher(pusher);
-    await watcher.ready;
+    await Promise.all([relay.ready, watcher.ready]);
   });
 
   afterEach(async () => {
-    await watcher.stop();
+    await Promise.all([watcher.stop(), relay.stop()]);
   });
 
   const follow = (cookie: string, short: string, fields: string[] = []) =>
@@ -169,6 +173,28 @@ describe('team change engine (real change streams on an in-memory replica set)',
     await processTeamChange(event, pusher);
 
     expect(await NotificationModel.countDocuments({ userId: fan.id })).toBe(1);
-    expect(pusher.notificationsFor(fan.id)).toHaveLength(1);
+    await eventually(() => expect(pusher.notificationsFor(fan.id)).toHaveLength(1));
+    await settle();
+    expect(pusher.notificationsFor(fan.id)).toHaveLength(1); // pushed once, not once per replay
+  });
+
+  it('two server instances sharing a database: the user is notified live whichever one saves it', async () => {
+    // Instance A has the user's socket; instance B (no sockets for this user) also runs the engine.
+    const instanceB = new FakePusher();
+    const watcherB = startTeamWatcher(instanceB);
+    const relayB = startNotificationRelay(instanceB);
+    await Promise.all([watcherB.ready, relayB.ready]);
+    try {
+      const fan = await signUp(app, 'ScaledFan');
+      await follow(fan.cookie, 'GT');
+      await TeamModel.collection.updateOne({ short: 'GT' }, { $set: { captain: 'Rashid Khan' } });
+
+      await eventually(() => expect(pusher.notificationsFor(fan.id)).toHaveLength(1));
+      await settle();
+      expect(await NotificationModel.countDocuments({ userId: fan.id })).toBe(1); // saved once
+      expect(pusher.notificationsFor(fan.id)).toHaveLength(1); // delivered once on A
+    } finally {
+      await Promise.all([watcherB.stop(), relayB.stop()]);
+    }
   });
 });

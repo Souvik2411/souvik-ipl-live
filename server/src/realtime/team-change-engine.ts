@@ -8,7 +8,7 @@ import {
   type ServerMessage,
 } from '@ipl/shared';
 import { logger } from '../lib/logger';
-import { toNotificationDTO, toTeamDTO } from '../lib/serialize';
+import { toTeamDTO } from '../lib/serialize';
 import { NotificationModel, SubscriptionModel, TeamModel, TeamSnapshotModel } from '../models';
 import { watchCollection, type WatcherHandle } from './change-stream';
 
@@ -123,7 +123,7 @@ async function fanOut(args: {
     .map((n) => ({ ...n, ...copyFor(n.changes) }));
   if (pending.length === 0) return;
 
-  // Persist FIRST (so offline users get it on next login), then push to whoever is online.
+  // Persist: offline users get it on next login; online users get it from the relay.
   const result = await NotificationModel.bulkWrite(
     pending.map((n) => ({
       updateOne: {
@@ -149,25 +149,9 @@ async function fanOut(args: {
     { ordered: false },
   );
 
-  // Only push notifications that were actually created now (not replays of an already-handled event).
-  for (const [index, id] of Object.entries(result.upsertedIds)) {
-    const n = pending[Number(index)]!;
-    const userId = String(n.userId);
-    pusher.sendToUser(userId, {
-      type: 'notification',
-      notification: toNotificationDTO({
-        _id: id,
-        teamId,
-        teamShort,
-        teamName,
-        headline: n.headline,
-        message: n.message,
-        changes: n.changes,
-        read: false,
-        createdAt: now,
-      }),
-    });
-  }
+  // Delivery to open sockets is done by the notification relay (it watches inserts on every
+  // server instance), so a notification reaches its user whichever instance saved it.
+  logger.debug({ eventId, created: result.upsertedCount }, 'Notifications saved');
 }
 
 // ---------------------------------------------------------------------------------------------

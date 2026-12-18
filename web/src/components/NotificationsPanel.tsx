@@ -27,7 +27,7 @@ function NotificationItem({ n, now, onRead }: { n: NotificationDTO; now: number;
             {n.changes.map((c) => (
               <div key={c.field} className="contents">
                 <dt className="text-ink-2">{FIELD_LABELS[c.field]}</dt>
-                <dd className="min-w-0 truncate">
+                <dd className="min-w-0 break-words">
                   {c.from !== undefined && (
                     <>
                       <span className="text-ink-3">{c.from}</span>

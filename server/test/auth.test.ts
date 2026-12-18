@@ -105,13 +105,18 @@ describe('POST /api/auth/admin/login', () => {
 });
 
 describe('session', () => {
-  it('GET /me requires a valid session', async () => {
+  it('GET /me requires a valid session; GET /session reports it without an error', async () => {
     expect((await request(app).get('/api/auth/me')).status).toBe(401);
+    // The start-up session check says "logged out" without an error status.
+    const anon = await request(app).get('/api/auth/session');
+    expect(anon.status).toBe(200);
+    expect(anon.body).toEqual({ user: null });
 
     const cookie = sessionCookie(await register('Rahul'));
     const me = await request(app).get('/api/auth/me').set('Cookie', cookie);
     expect(me.status).toBe(200);
     expect(me.body.user.username).toBe('Rahul');
+    expect((await request(app).get('/api/auth/session').set('Cookie', cookie)).body.user.username).toBe('Rahul');
   });
 
   it('rejects a tampered token', async () => {

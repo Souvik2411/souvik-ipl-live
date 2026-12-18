@@ -8,7 +8,7 @@ import { logger } from '../lib/logger';
 import { toUserDTO } from '../lib/serialize';
 import { SESSION_COOKIE, clearSessionCookie, setSessionCookie, verifySession } from '../lib/session';
 import type { AppDeps } from '../app';
-import { currentUser, requireAuth } from '../middleware/auth';
+import { currentUser, requireAuth, sessionUser } from '../middleware/auth';
 import { validateBody } from '../middleware/validate';
 import { UserModel, type UserDoc } from '../models';
 
@@ -89,6 +89,14 @@ export function authRouter(deps: AppDeps = {}) {
 
   router.get('/me', requireAuth, (req, res) => {
     res.json({ user: toUserDTO(currentUser(req)) });
+  });
+
+  // For the app's start-up check: being logged out is a normal state, so answer 200 with
+  // user: null rather than a 401 (which browsers log as an error on every visit to /login).
+  router.get('/session', async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const user = await sessionUser(req);
+    res.json({ user: user ? toUserDTO(user) : null });
   });
 
   return router;

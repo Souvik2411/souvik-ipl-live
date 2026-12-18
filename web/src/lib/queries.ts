@@ -13,7 +13,7 @@ import type {
   TeamDTO,
   UserDTO,
 } from '@ipl/shared';
-import { api, isUnauthorized } from './api';
+import { api } from './api';
 
 export const qk = {
   me: ['me'] as const,
@@ -28,14 +28,8 @@ export const qk = {
 export function useMe() {
   return useQuery({
     queryKey: qk.me,
-    queryFn: async () => {
-      try {
-        return (await api<{ user: UserDTO }>('/api/auth/me')).user;
-      } catch (err) {
-        if (isUnauthorized(err)) return null; // logged out is a normal state, not an error
-        throw err;
-      }
-    },
+    // 200 with user: null when logged out (no 401 noise in the console).
+    queryFn: async () => (await api<{ user: UserDTO | null }>('/api/auth/session')).user,
     staleTime: Infinity,
     retry: false,
   });

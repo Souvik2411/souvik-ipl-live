@@ -17,14 +17,17 @@ declare global {
  * takes effect immediately instead of when the 7-day token expires.
  */
 export async function requireAuth(req: Request, _res: Response, next: NextFunction) {
-  const claims = verifySession(req.cookies?.[SESSION_COOKIE]);
-  if (!claims) throw HttpError.unauthorized();
-
-  const user = await UserModel.findById(claims.sub);
+  const user = await sessionUser(req);
   if (!user) throw HttpError.unauthorized();
-
   req.user = user;
   next();
+}
+
+/** The logged-in user for this request, or null. Same checks as requireAuth. */
+export async function sessionUser(req: Request): Promise<UserDoc | null> {
+  const claims = verifySession(req.cookies?.[SESSION_COOKIE]);
+  if (!claims) return null;
+  return UserModel.findById(claims.sub);
 }
 
 export function requireAdmin(req: Request, _res: Response, next: NextFunction) {
