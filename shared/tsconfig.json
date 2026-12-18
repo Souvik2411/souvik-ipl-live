@@ -1,0 +1,6 @@
+{
+  "extends": "../tsconfig.base.json",
+  // Runs in both the browser and Node: only use APIs common to both (TextEncoder etc. live in "dom" types).
+  "compilerOptions": { "types": [], "lib": ["es2023", "dom"] },
+  "include": ["src"]
+}

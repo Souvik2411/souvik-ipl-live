@@ -1,0 +1,16 @@
+{
+  "name": "souvik-ipl-live",
+  "version": "0.1.0",
+  "private": true,
+  "description": "IPL Team Updates – real-time notification service (MongoDB change streams + WebSockets)",
+  "type": "module",
+  "workspaces": ["shared", "server"],
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "dev:server": "npm run dev -w server",
+    "seed": "npm run seed -w server",
+    "simulate": "npm run simulate -w server",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present"
+  }
+}
