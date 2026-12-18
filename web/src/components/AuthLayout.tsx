@@ -19,44 +19,38 @@ export function AuthLayout({ children, eyebrow }: { children: ReactNode; eyebrow
             You know first.
           </h1>
           <p className="mt-5 text-white/70">
-            Follow the franchises you care about, choose exactly which details matter, and get every update the moment it happens — even
-            the ones you missed while away.
+            Follow the franchises you care about, choose exactly which details matter, and get every update the moment it happens — even the
+            ones you missed while away.
           </p>
         </div>
-        <ul className="grid grid-cols-5 gap-x-2 gap-y-4 lg:max-w-lg" aria-label="The 10 IPL teams">
-          {TEAM_SHORTS.map((s, i) => (
-            <li
-              key={s}
-              className="animate-slide-in group flex flex-col items-center gap-1.5"
-              style={{ animationDelay: `${i * 45}ms` }}
-              title={TEAM_BRAND[s].name}
-            >
-              <span className="transition-transform duration-200 group-hover:-translate-y-1 group-hover:scale-105">
-                <TeamBadge short={s} size="xl" title={TEAM_BRAND[s].name} />
-              </span>
-              <span className="hidden text-center text-[11px] leading-tight text-white/55 sm:block">
-                {TEAM_BRAND[s].city}
-              </span>
-            </li>
-          ))}
-        </ul>
+        <div className="lg:max-w-lg">
+          <ul className="grid grid-cols-5 gap-x-2 gap-y-4" aria-label="The 10 IPL teams">
+            {TEAM_SHORTS.map((s, i) => (
+              <li
+                key={s}
+                className="animate-slide-in group flex flex-col items-center gap-1.5"
+                style={{ animationDelay: `${i * 45}ms` }}
+                title={TEAM_BRAND[s].name}
+              >
+                <span className="transition-transform duration-200 group-hover:-translate-y-1 group-hover:scale-105">
+                  <TeamBadge short={s} size="xl" title={TEAM_BRAND[s].name} />
+                </span>
+                <span className="hidden text-center text-[11px] leading-tight text-white/55 sm:block">{TEAM_BRAND[s].city}</span>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-6 text-[11px] leading-snug text-white/40">
+            Team names and logos are trademarks of their respective franchises. Unofficial demo project, not affiliated with the IPL or
+            BCCI.
+          </p>
+        </div>
       </aside>
       <main className="flex items-center justify-center px-6 py-12">{children}</main>
     </div>
   );
 }
 
-export function Field({
-  label,
-  id,
-  error,
-  children,
-}: {
-  label: string;
-  id: string;
-  error?: string;
-  children: ReactNode;
-}) {
+export function Field({ label, id, error, children }: { label: string; id: string; error?: string; children: ReactNode }) {
   return (
     <div>
       <label htmlFor={id} className="mb-1.5 block text-sm font-bold">

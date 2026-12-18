@@ -1,4 +1,4 @@
-import { lazy, Suspense, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { Navigate, Route, Routes } from 'react-router';
 import type { UserDTO } from '@ipl/shared';
 import { useMe } from './lib/queries';
@@ -7,7 +7,6 @@ import { AuthPage } from './pages/AuthPage';
 import { Dashboard } from './pages/Dashboard';
 
 // Dev-only design review page; tree-shaken out of production builds.
-const CrestGallery = import.meta.env.DEV ? lazy(() => import('./dev/CrestGallery')) : null;
 
 function FullPageSpinner() {
   return (
@@ -54,7 +53,6 @@ export function App() {
       <Route path="/register" element={<GuestOnly><AuthPage mode="register" /></GuestOnly>} />
       <Route path="/admin" element={<Protected admin>{(user) => <AdminConsole user={user} />}</Protected>} />
       <Route path="/admin/login" element={<GuestOnly admin><AuthPage mode="admin" /></GuestOnly>} />
-      {CrestGallery && <Route path="/dev/crests" element={<Suspense><CrestGallery /></Suspense>} />}
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );

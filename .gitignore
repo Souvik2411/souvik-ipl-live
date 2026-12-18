@@ -21,3 +21,6 @@ coverage/
 
 # Local working notes (kept out of the public repo)
 CLAUDE.md
+
+# Raw logo artwork (the app uses the cropped tiles in web/src/assets/teams)
+IPL Team Logos/
