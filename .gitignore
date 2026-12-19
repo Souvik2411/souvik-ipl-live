@@ -27,3 +27,6 @@ IPL Team Logos/
 
 # macOS text clippings (can hold pasted secrets, e.g. access tokens)
 *.textClipping
+
+# Personal demo prep (not part of the submission)
+DEMO_SCRIPT.md
