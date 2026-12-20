@@ -6,6 +6,7 @@ import { App } from './App';
 import { ToastProvider } from './components/Toasts';
 import { ApiRequestError, isUnauthorized } from './lib/api';
 import { qk, setSession } from './lib/queries';
+import { installAudioUnlock } from './lib/sound';
 import './index.css';
 
 const queryClient: QueryClient = new QueryClient({
@@ -24,6 +25,9 @@ const queryClient: QueryClient = new QueryClient({
     },
   },
 });
+
+// Browsers only allow sound after a click/key press on the page: unlock it on the first one.
+installAudioUnlock();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

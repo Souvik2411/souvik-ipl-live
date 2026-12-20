@@ -1,6 +1,6 @@
 import { Link } from 'react-router';
 import type { UserDTO } from '@ipl/shared';
-import { useMuted } from '../lib/sound';
+import { playChime, unlockAudio, useAudioUnlocked, useMuted } from '../lib/sound';
 import type { SocketStatus } from '../realtime/useSocket';
 
 export function Logo() {
@@ -40,6 +40,14 @@ export function TopBar({
   onBell?: () => void;
 }) {
   const [muted, setMuted] = useMuted();
+  const audioReady = useAudioUnlocked();
+  // Browsers block sound until the user clicks or presses a key on the page.
+  const needsClick = !muted && !audioReady;
+  const toggleSound = () => {
+    unlockAudio(); // this click counts as the gesture browsers require
+    setMuted(!muted);
+    if (muted) playChime({ preview: true }); // turning sound on: let them hear it
+  };
   return (
     <header className="sticky top-0 z-30 border-b border-line bg-white/90 backdrop-blur">
       <div className="mx-auto flex h-14 max-w-[1440px] items-center justify-between gap-3 px-4 sm:px-6">
@@ -54,11 +62,12 @@ export function TopBar({
             </Link>
           )}
           <button
-            onClick={() => setMuted(!muted)}
-            className="rounded-lg p-2 text-ink-2 hover:bg-canvas hover:text-ink"
-            aria-label={muted ? 'Unmute notification sound' : 'Mute notification sound'}
-            title={muted ? 'Sound off' : 'Sound on'}
+            onClick={toggleSound}
+            className="relative rounded-lg p-2 text-ink-2 hover:bg-canvas hover:text-ink"
+            aria-label={muted ? 'Unmute notification sound' : needsClick ? 'Enable notification sound' : 'Mute notification sound'}
+            title={muted ? 'Sound off: click to turn on' : needsClick ? 'Click anywhere on the page to enable sound' : 'Sound on: click to mute'}
           >
+            {needsClick && <span className="absolute top-1 right-1 h-2 w-2 rounded-full bg-amber-500 ring-2 ring-white" aria-hidden />}
             {muted ? (
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden><path d="M11 5 6 9H2v6h4l5 4V5z" /><path d="m23 9-6 6M17 9l6 6" /></svg>
             ) : (
