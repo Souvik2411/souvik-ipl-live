@@ -5,18 +5,19 @@ import {
   type MatchSettingsInput,
   type StartMatchInput,
 } from '@ipl/shared';
+import { env } from '../config/env';
 import { HttpError } from '../lib/http-error';
 import { logger } from '../lib/logger';
 import { requireAdmin, requireAuth } from '../middleware/auth';
 import { validateBody } from '../middleware/validate';
 import { newMatch, toMatchDTO } from '../simulator/match-sim';
 import { LIVE_MATCH_ID, getLiveMatch, matchCollection } from '../simulator/match-store';
+import { currentBoard } from '../realtime/score-board';
 
-/** Public: current scorecard (initial load / fallback; live updates come over /ws/score). */
+/** Public: current scoreboard (initial load / fallback; live updates come over /ws/score). */
 export const matchRouter = Router();
 matchRouter.get('/', async (_req, res) => {
-  const match = await getLiveMatch();
-  res.json({ match: match ? toMatchDTO(match) : null });
+  res.json({ board: await currentBoard(env.SCORE_SOURCE) });
 });
 
 /**
@@ -25,6 +26,11 @@ matchRouter.get('/', async (_req, res) => {
  */
 export const adminMatchRouter = Router();
 adminMatchRouter.use(requireAuth, requireAdmin);
+// Real matches can't be started or paused: these controls only exist for the simulator.
+adminMatchRouter.use((_req, _res, next) => {
+  if (env.SCORE_SOURCE !== 'simulator') throw HttpError.conflict('Match controls are only available with the simulator', 'SIMULATOR_OFF');
+  next();
+});
 
 async function respond(res: import('express').Response) {
   const match = await getLiveMatch();

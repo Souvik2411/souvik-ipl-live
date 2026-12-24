@@ -9,6 +9,8 @@ export default defineConfig({
       NODE_ENV: 'test',
       MONGODB_URI: 'mongodb://in-memory-placeholder',
       JWT_SECRET: 'test-secret-that-is-definitely-at-least-32-chars',
+      SCORE_SOURCE: 'simulator',
+      SPORTMONKS_API_TOKEN: '',
     },
     testTimeout: 30_000,
     hookTimeout: 120_000, // first run downloads the MongoDB binary

@@ -10,14 +10,17 @@ import { startNotificationRelay } from './realtime/notification-relay';
 import { startTeamWatcher, type TeamWatcher } from './realtime/team-change-engine';
 import type { WatcherHandle } from './realtime/change-stream';
 import { startMatchSimulator } from './simulator/runner';
+import { createBblPoller } from './bbl/poller';
+import { createSportmonksClient } from './bbl/sportmonks';
 
 const hub = new Hub([env.CLIENT_ORIGIN]);
-const scoreHub = new ScoreHub(currentScore);
+const scoreHub = new ScoreHub(() => currentScore(env.SCORE_SOURCE));
 const server = http.createServer(createApp({ hub }));
 let teamWatcher: TeamWatcher | undefined;
 let scoreStream: WatcherHandle | undefined;
 let relay: WatcherHandle | undefined;
 let simulator: ReturnType<typeof startMatchSimulator> | undefined;
+let bblPoller: ReturnType<typeof createBblPoller> | undefined;
 
 // WebSocket routing: one upgrade handler per path; anything else is refused.
 server.on('upgrade', (req, socket, head) => {
@@ -40,9 +43,19 @@ async function main() {
   await connectDB();
   relay = startNotificationRelay(hub);
   teamWatcher = startTeamWatcher(hub);
-  scoreStream = startScoreStream(scoreHub);
+  scoreStream = startScoreStream(scoreHub, env.SCORE_SOURCE);
   await Promise.all([relay.ready, teamWatcher.ready, scoreStream.ready]);
-  if (env.SIMULATOR === 'on') simulator = startMatchSimulator();
+  if (env.SCORE_SOURCE === 'bbl') {
+    bblPoller = createBblPoller({
+      client: createSportmonksClient({ token: env.SPORTMONKS_API_TOKEN! }),
+      leagueId: env.BBL_LEAGUE_ID,
+      pollMs: env.BBL_POLL_SECONDS * 1000,
+    });
+    bblPoller.start();
+  } else if (env.SIMULATOR === 'on') {
+    simulator = startMatchSimulator();
+  }
+  logger.info({ scoreSource: env.SCORE_SOURCE }, 'Live score source');
   server.listen(env.PORT, () => logger.info({ port: env.PORT }, 'HTTP server listening'));
 }
 
@@ -55,6 +68,7 @@ async function shutdown(signal: string) {
   server.close();
   server.closeIdleConnections();
   simulator?.stop();
+  await bblPoller?.stop();
   scoreHub.close();
   await hub.close();
   await Promise.all([teamWatcher?.stop(), scoreStream?.stop(), relay?.stop()]);

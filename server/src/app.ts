@@ -34,7 +34,7 @@ export function createApp(deps: AppDeps = {}) {
         directives: {
           defaultSrc: ["'self'"],
           connectSrc: ["'self'"], // API + same-origin WebSockets
-          imgSrc: ["'self'", 'data:'],
+          imgSrc: ["'self'", 'data:', 'https://cdn.sportmonks.com'], // BBL team logos
           styleSrc: ["'self'", "'unsafe-inline'"],
           scriptSrc: ["'self'"],
           objectSrc: ["'none'"],

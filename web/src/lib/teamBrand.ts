@@ -29,4 +29,23 @@ export const TEAM_BRAND: Record<TeamShort, TeamBrand> = {
   LSG: { name: 'Lucknow Super Giants', primary: '#1E8BD0', deep: '#0F4F92', logo: logo('LSG') },
 };
 
-export const brandOf = (short: string): TeamBrand => TEAM_BRAND[short as TeamShort] ?? TEAM_BRAND.CSK;
+/**
+ * Big Bash League colours, keyed by the data provider's team codes. Logos come from the provider
+ * (each match carries a logo URL), so only colours live here.
+ */
+const BBL_COLOURS: Record<string, { name: string; primary: string; deep: string }> = {
+  AS: { name: 'Adelaide Strikers', primary: '#00A3E0', deep: '#005B96' },
+  BH: { name: 'Brisbane Heat', primary: '#00A19A', deep: '#00615C' },
+  HH: { name: 'Hobart Hurricanes', primary: '#6A2C91', deep: '#3E1760' },
+  MLS: { name: 'Melbourne Stars', primary: '#2E9E44', deep: '#17642A' },
+  MR: { name: 'Melbourne Renegades', primary: '#E0262E', deep: '#8C1218' },
+  PS: { name: 'Perth Scorchers', primary: '#F26722', deep: '#B03E0A' },
+  SS: { name: 'Sydney Sixers', primary: '#E5157A', deep: '#8F0A4A' },
+  SYT: { name: 'Sydney Thunder', primary: '#7AC143', deep: '#3F7A1C' },
+};
+
+/** Neutral look for a team we have no colours for. */
+const UNKNOWN: TeamBrand = { name: '', primary: '#64748b', deep: '#334155', logo: '' };
+
+export const brandOf = (short: string): TeamBrand =>
+  TEAM_BRAND[short as TeamShort] ?? (BBL_COLOURS[short] ? { ...BBL_COLOURS[short], logo: '' } : UNKNOWN);

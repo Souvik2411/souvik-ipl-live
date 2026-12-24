@@ -118,7 +118,7 @@ describe('live score feed + admin controls (real change streams)', () => {
 
   beforeEach(async () => {
     messages = [];
-    stream = startScoreStream({ broadcast: (m) => messages.push(m) });
+    stream = startScoreStream({ broadcast: (m) => messages.push(m) }, 'simulator');
     await stream.ready;
   });
   afterEach(async () => {
@@ -134,7 +134,7 @@ describe('live score feed + admin controls (real change streams)', () => {
     await matchCollection().replaceOne({ _id: 'live' }, next);
 
     await eventually(() => {
-      const last = messages.at(-1)?.match;
+      const last = messages.at(-1)?.board.matches[0];
       expect(last?.lastEvent?.seq).toBe(next.seq);
       expect(last?.overs).toBe(toMatchDTO(next).overs);
     });
@@ -159,7 +159,7 @@ describe('live score feed + admin controls (real change streams)', () => {
     const same = await request(app).post('/api/admin/match/start').set('Cookie', admin.cookie).send({ home: 'MI', away: 'MI' });
     expect(same.status).toBe(400);
 
-    expect((await request(app).get('/api/match')).body.match.status).toBe('live'); // public read
+    expect((await request(app).get('/api/match')).body.board.matches[0].status).toBe('live'); // public read
   });
 
   it("a simulator tick based on stale state can't overwrite an admin action", async () => {

@@ -8,7 +8,7 @@ Phase 1 delivered every requirement of the brief and is live at https://souvik-i
 | # | Goal | Status |
 |---|---|---|
 | 1 | Understand and improve the architecture diagram | ✅ Done, see below and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
-| 2 | Replace the match simulator with real live matches from the **Big Bash League 2026‑27** | 🔜 Next |
+| 2 | Replace the match simulator with real live matches from the **Big Bash League 2026‑27** | ✅ Built; first live test on the 26 Dec double-header |
 
 ---
 
@@ -19,6 +19,7 @@ Phase 1 delivered every requirement of the brief and is live at https://souvik-i
 | 2026‑12‑18 – 20 | **Phase 1** built, tested (51 tests), deployed and submitted from `main`. |
 | 2026‑12‑24 | Phase 2 started on its own branch; `main` stays as submitted, `master` is a backup copy. |
 | 2026‑12‑24 | Architecture diagram reworked into an overview plus step-by-step flows; full write-up in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). |
+| 2026‑12‑24 | **Live BBL scores**: a poller for the Sportmonks Cricket API replaces the simulator in production (the simulator stays for development). Tabs for double-headers, latest result + next-match countdown, feed health in the admin console. 67 tests. |
 
 ---
 
@@ -66,19 +67,19 @@ It shows the main idea well: writers only write, and change streams drive everyt
 
 ### Phase 2 diagram
 
-The overview now shows every part and collection. The step-by-step flows (a team change, coming back after being away, the live score, security) are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). The dashed **BBL** part is planned work for goal 2.
+The overview now shows every part and collection. The step-by-step flows (a team change, coming back after being away, the live score, security) are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). The live score now comes from real Big Bash League matches (goal 2).
 
 ```mermaid
 flowchart LR
   subgraph IN["Who writes"]
     BR["Browser<br/>fan dashboard + admin console"]
     DBT["mongosh · scripts · Compass"]
-    FEED["BBL 2026-27 live feed<br/>(planned)"]
+    FEED["Sportmonks API<br/>BBL 2026-27 live scores"]
   end
 
   subgraph APP["One Node.js process on Render"]
     REST["REST API<br/>/api"]
-    SRC["Score source<br/>simulator today<br/>BBL ingester next"]
+    SRC["BBL poller<br/>(simulator in dev)"]
     ENG["Team change engine"]
     REL["Notification relay"]
     SS["Score stream"]
@@ -91,7 +92,7 @@ flowchart LR
     TEAMS[(teams)]
     STATE[("teamsnapshots<br/>streamcheckpoints")]
     NOTIF[(notifications)]
-    MATCH[(matches)]
+    MATCH[("bbl_matches<br/>(matches in dev)")]
   end
 
   OUT["Browser<br/>toast · badge · live scorecard"]
@@ -100,7 +101,7 @@ flowchart LR
   REST --> ACC
   REST --> TEAMS
   DBT -- "direct edits" --> TEAMS
-  FEED -. "poll" .-> SRC
+  FEED -. "poll every 25 s<br/>while a match is on" .-> SRC
   SRC --> MATCH
 
   TEAMS -. "change stream" .-> ENG
@@ -116,19 +117,38 @@ flowchart LR
   WSS --> OUT
 ```
 
-Read it left to right: who writes → the database → the server's watchers → the sockets → the browser. The browser appears on both ends because it both sends requests and receives live updates. Dotted arrows are MongoDB change streams (and the planned feed poll).
+Read it left to right: who writes → the database → the server's watchers → the sockets → the browser. The browser appears on both ends because it both sends requests and receives live updates. Dotted arrows are MongoDB change streams (and the provider poll).
 
-**What hasn't changed:** the system is the same as in Phase 1. Only the picture is more complete. Because the score pipeline reads whatever is in `matches`, swapping the simulator for real BBL data touches only the score source.
+**What changed, and what didn't:** the notification side is exactly as in Phase 1. On the score side only the *source* changed: the change stream, `/ws/score` and the scorecard work the same whether the data comes from the simulator or from real matches.
 
 ---
 
-## Next: live Big Bash League scores
+## Live Big Bash League scores
 
-The plan for goal 2 (details to be agreed before building):
+The dashboard's scorecard now follows **real BBL 2026‑27 matches**, ball by ball, from the [Sportmonks Cricket API](https://www.sportmonks.com/cricket-api/) (its free plan includes the BBL).
 
-- **Ingester:** poll a live cricket data provider for BBL 2026‑27 matches, map the response to our existing scorecard shape, and write to `matches` only when something changed.
-- **No changes downstream:** the change stream, `/ws/score` and the scorecard UI stay as they are.
-- **Between matches:** show the last result and the next fixture, or fall back to the simulator.
-- **Open decisions:** which data provider (free tier, rate limits, licence), and how to handle double-headers.
+| Decision | Choice |
+|---|---|
+| Data provider | Sportmonks free plan: 180 calls an hour, ball-by-ball included |
+| Nothing in play | The latest result, plus the next match with a countdown |
+| Double-header days | Tabs on the scorecard, one per match |
+| IPL teams, follows and notifications | Unchanged: only the scorecard became BBL |
+| The simulator | Kept for development and tests (`SCORE_SOURCE=simulator`); its admin controls only appear in that mode |
+| Admin console with real data | A read-only **feed health** panel: last poll, last error, API calls left this hour, matches being tracked |
+
+**How it works** (details in [docs/ARCHITECTURE.md § 4](docs/ARCHITECTURE.md#4-live-score)):
+
+- A poller refreshes the BBL schedule every 30 minutes and polls `/livescores` every 25 s from 15 minutes before a start until the match ends. One call covers every live match, and nothing is called between matches.
+- Responses are validated with Zod, then mapped by a pure function to the same scorecard shape the simulator produced: overs from legal balls only, DLS-revised targets, the provider's result text. Who's on strike is worked out from the last ball (checked against 200 real balls: all correct).
+- A scorecard is written to MongoDB only when it changed; the existing change stream then pushes the new board to every viewer.
+- A lease in MongoDB makes sure only one server instance polls, so a laptop and the cloud sharing a database don't double the API calls.
+
+**Configuration** (`server/.env`):
+
+```bash
+SPORTMONKS_API_TOKEN=...      # free token from https://my.sportmonks.com (never committed)
+# SCORE_SOURCE=bbl            # default when a token is set; "simulator" otherwise
+# BBL_POLL_SECONDS=25
+```
 
 For setup, the API, tests and the original requirements table, see the main [README](README.md).

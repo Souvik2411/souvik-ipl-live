@@ -20,12 +20,12 @@ flowchart LR
   subgraph IN["Who writes"]
     BR["Browser<br/>fan dashboard + admin console"]
     DBT["mongosh · scripts · Compass"]
-    FEED["BBL 2026-27 live feed<br/>(planned)"]
+    FEED["Sportmonks API<br/>BBL 2026-27 live scores"]
   end
 
   subgraph APP["One Node.js process on Render"]
     REST["REST API<br/>/api"]
-    SRC["Score source<br/>simulator today<br/>BBL ingester next"]
+    SRC["BBL poller<br/>(simulator in dev)"]
     ENG["Team change engine"]
     REL["Notification relay"]
     SS["Score stream"]
@@ -38,7 +38,7 @@ flowchart LR
     TEAMS[(teams)]
     STATE[("teamsnapshots<br/>streamcheckpoints")]
     NOTIF[(notifications)]
-    MATCH[(matches)]
+    MATCH[("bbl_matches<br/>(matches in dev)")]
   end
 
   OUT["Browser<br/>toast · badge · live scorecard"]
@@ -63,7 +63,7 @@ flowchart LR
   WSS --> OUT
 ```
 
-Read it left to right: who writes → the database → the server's watchers → the sockets → the browser. The browser appears on both ends because it both sends requests and receives live updates. Dotted arrows are **MongoDB change streams**: the database pushes every change to the server, no polling. The BBL feed is planned (see [section 4](#4-live-score)).
+Read it left to right: who writes → the database → the server's watchers → the sockets → the browser. The browser appears on both ends because it both sends requests and receives live updates. Dotted arrows are **MongoDB change streams**: the database pushes every change to the server, no polling. The live score comes from real BBL matches (see [section 4](#4-live-score)).
 
 **One process does everything**: REST API, both WebSockets, the background watchers, the simulator and the built React app. The browser talks to a single origin, so the session cookie is first-party and the WebSockets need no CORS.
 
@@ -146,7 +146,49 @@ sequenceDiagram
 
 ## 4. Live score
 
-**Today:** the simulator owns the `matches` document.
+The score source is chosen at startup with `SCORE_SOURCE`: **`bbl`** (real Big Bash League matches, the default when a Sportmonks token is set) or **`simulator`** (simulated IPL matches, for local development and tests). Either way, **the source only writes to MongoDB**: a change stream turns every write into a fresh scoreboard for `/ws/score`, so the browser code doesn't care where the score comes from.
+
+### Real matches: the BBL poller
+
+```mermaid
+flowchart LR
+  SM["Sportmonks Cricket API<br/>free plan: 180 calls / hour"] -. "poll" .-> P["BBL poller<br/>(one instance holds the lease)"]
+  P -- "validate (Zod) → normalise<br/>write only if the scorecard changed" --> BM[(bbl_matches<br/>one doc per fixture)]
+  P -- "health" --> FS[(feedstatuses)]
+  P -- "lease" --> L[(leases)]
+  BM -. "change stream" .-> SS["Score stream<br/>rebuild the board"]
+  SS --> WSS["/ws/score"] --> FANS["Every viewer<br/>snapshot on connect, then updates"]
+  FS --> ADM["Admin console<br/>feed health"]
+```
+
+How it spends its 180 calls an hour:
+
+| When | Calls |
+|---|---|
+| Every 30 minutes | `GET /fixtures` for BBL, 3 days back to 10 days ahead: the schedule, plus results |
+| From 15 minutes before a start until the match ends | `GET /livescores` every 25 s (~144 / hour). One call covers **every** live match, so a double-header costs the same |
+| A due match missing from `/livescores` (just finished, or start delayed) | `GET /fixtures/{id}`, at most every 2 minutes |
+| Nothing due | Nothing: it sleeps until shortly before the next start |
+
+Points worth knowing:
+
+1. **Validate, then normalise.** The provider's payload is parsed with Zod (`bbl/sportmonks.ts`); a pure function (`bbl/normalize.ts`) turns it into the same scorecard shape the simulator produces. Overs come from legal balls only (a wide shares the next ball's number), a DLS-revised target and overs come from `rpc_target` / `rpc_overs`, and the result text is the provider's note.
+2. **Who's on strike** isn't in the data, so it's derived from the last ball: the batters swap ends after an odd number of runs and again at the end of an over. Checked against all 200 balls of a real match: 200/200 correct.
+3. **Write only on change.** Each scorecard is fingerprinted (SHA-1); an unchanged poll writes nothing, so viewers aren't woken for nothing.
+4. **One poller, many servers.** A lease document in MongoDB (`leases`, renewed every step, expires after 2 minutes) makes sure only one instance polls. If it dies, another takes over. A laptop and the cloud sharing one database don't double the calls.
+5. **Rate limits.** The remaining budget is read from the `x-ratelimit-*` headers and shown in the admin console. Below 15 calls left it slows to one call every 2 minutes; on HTTP 429 it waits 5 minutes.
+6. **Its own collection.** BBL fixtures live in `bbl_matches`, separate from the simulator's `matches`, so servers running different sources on one database never mix them up.
+
+### What the scoreboard shows
+
+A pure function (`realtime/score-board.ts`) picks it from the stored fixtures:
+
+- every match in play, earliest first (tabs on a double-header day);
+- plus a match that finished within the last hour, so fans see how it ended;
+- with nothing in play, the latest result;
+- and the next fixture, with a countdown.
+
+### Development: the simulator
 
 ```mermaid
 flowchart LR
@@ -155,23 +197,12 @@ flowchart LR
   SIM["Simulator<br/>advance(state, rng)"] -- "replaceOne({_id, seq})<br/>every 3.5 s" --> MATCH
   MATCH -. "change stream" .-> SS["Score stream"]
   SS --> WSS["/ws/score"]
-  WSS --> FANS["Every viewer<br/>snapshot on connect, then updates"]
 ```
 
 - **Optimistic concurrency:** each write is `replaceOne({ _id: "live", seq })`. If the admin paused the match since the simulator last read it, `seq` has moved on, the write matches nothing, and the stale ball is dropped.
-- **Not durable on purpose:** a score only needs its latest state, and a new viewer gets a full snapshot on connect, so no resume token is kept.
+- **Admin match controls** only exist in simulator mode; with real data the admin console shows the feed's health instead.
 
-**Phase 2 (planned):** real **Big Bash League 2026‑27** matches replace the simulator. The rest of the pipeline stays as it is: anything that writes the scorecard into `matches` is a valid source.
-
-```mermaid
-flowchart LR
-  FEED["Live cricket data feed<br/>(provider to be chosen)"] -. "poll" .-> ING["BBL ingester<br/>normalise to our match shape"]
-  ING -- "write only when the score changed" --> MATCH[(matches)]
-  SIM["Simulator<br/>fallback when no match is live"] -.-> MATCH
-  MATCH -. "change stream" .-> SS["Score stream"] --> WSS["/ws/score"] --> FANS["Viewers"]
-```
-
-The design work is in the ingester: mapping the provider's data to our scorecard shape, respecting its rate limits, and showing a sensible state between matches.
+Both streams are **not durable on purpose**: a score only needs its latest state, and a new viewer gets a full snapshot on connect, so no resume token is kept.
 
 ---
 
@@ -185,7 +216,10 @@ The design work is in the ingester: mapping the provider's data to our scorecard
 | `notifications` | Per follower: team, list of changes (field, old → new), headline, message, `read` | Unique `{userId, eventId}` = idempotency; paged by `createdAt` |
 | `teamsnapshots` | Last-known values per team | Engine-private; makes `replace` events diffable |
 | `streamcheckpoints` | Last processed resume token per stream | Lets the engine catch up after downtime |
-| `matches` | One live match document, `_id: "live"`, with a `seq` counter | Optimistic concurrency |
+| `bbl_matches` | One document per BBL fixture: phase (scheduled / live / finished), the scorecard, its fingerprint, the upcoming-fixture summary | Written only by the poller holding the lease |
+| `leases` | Which instance runs a singleton job (the BBL poller) and until when | Expires on its own if the holder dies |
+| `feedstatuses` | Last poll, last error, rate-limit budget | Shown in the admin console |
+| `matches` | The simulator's match, `_id: "live"`, with a `seq` counter (dev) | Optimistic concurrency |
 
 ---
 
@@ -200,6 +234,9 @@ The design work is in the ingester: mapping the provider's data to our scorecard
 | Browser loses its connection | The client reconnects with backoff and jitter (and immediately when the tab becomes visible or the network comes back), then refetches. |
 | Two server instances on one database | Each relay delivers to its own sockets, so every user gets the notification once. |
 | Admin pauses while the simulator is mid-tick | The tick's `seq` is stale, so its write is dropped. |
+| Sportmonks is down, slow or returns something unexpected | 10 s timeout; Zod rejects bad payloads; the poller records the error (admin console) and retries in a minute. The last good scorecard stays on screen. |
+| Rate limit reached (HTTP 429) | Waits 5 minutes, then carries on. |
+| The polling instance dies | Its lease expires within 2 minutes and another instance takes over. |
 
 In short: **events are processed at least once, and writes are idempotent**, so the result is effectively exactly once.
 
@@ -233,3 +270,4 @@ flowchart LR
 | Fan-out reads all followers of a team at once | 10 teams, few users | Batch the cursor; push through a queue for very large follower counts |
 | Relay watches `notifications` | No extra infrastructure | Redis pub/sub or a message broker between instances |
 | Render free tier | Cost | Paid always-on instance (no cold start) |
+| Polling a REST API every 25 s | The free plan has no push feed | A provider with webhooks or a streaming feed; the rest of the pipeline wouldn't change |

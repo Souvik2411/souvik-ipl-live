@@ -263,6 +263,7 @@ export function advance(prev: MatchState, rng: Rng): MatchState | null {
 
   switch (m.status) {
     case 'paused':
+    case 'interrupted': // real matches only; the simulator never interrupts itself
       return null;
 
     case 'innings_break': {
@@ -329,6 +330,11 @@ export function toMatchDTO(m: MatchState): MatchDTO {
   const ballsLeft = m.totalOvers * 6 - inn.balls;
 
   return {
+    id: 'sim:live',
+    source: 'simulator',
+    title: 'Simulated match',
+    venue: TEAMS.find((t) => t.short === m.home)?.homeGround ?? null,
+    startsAt: null,
     status: m.status,
     speed: m.speed,
     autoRestart: m.autoRestart,
@@ -352,6 +358,8 @@ export function toMatchDTO(m: MatchState): MatchDTO {
       ? { name: bowler.name, overs: formatOvers(bowler.balls), runs: bowler.runs, wickets: bowler.wickets }
       : null,
     thisOver: inn.thisOver,
+    thisOverRuns: inn.thisOver.reduce((sum, b) => sum + (b === 'Wd' ? 1 : Number(b) || 0), 0),
+    dls: false,
     target: m.target,
     need:
       m.innings === 2 && m.target !== null

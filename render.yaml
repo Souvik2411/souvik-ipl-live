@@ -22,6 +22,9 @@ services:
         generateValue: true # Render generates a random production-only secret
       - key: CLIENT_ORIGIN
         value: https://souvik-ipl-live.onrender.com
+      # Live BBL scores (Sportmonks). Without a token the server falls back to the simulator.
+      - key: SPORTMONKS_API_TOKEN
+        sync: false # secret: entered in the Render dashboard, never committed
       # The test-only in-memory MongoDB isn't needed on the server: skip its download.
       - key: MONGOMS_DISABLE_POSTINSTALL
         value: "1"

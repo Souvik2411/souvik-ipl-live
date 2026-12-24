@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import type { MatchDTO, MatchEvent } from '@ipl/shared';
-import { economy, strikeRate } from '../lib/format';
+import type { MatchDTO, MatchEvent, ScoreBoard, UpcomingMatch } from '@ipl/shared';
+import { economy, strikeRate, useNow } from '../lib/format';
 import { brandOf } from '../lib/teamBrand';
 import { TeamBadge } from './TeamBadge';
 import type { SocketStatus } from '../realtime/useSocket';
@@ -34,7 +34,7 @@ function Ball({ value, fresh }: { value: string; fresh: boolean }) {
         ? 'bg-six text-white border-six'
         : value === '4'
           ? 'bg-four text-white border-four'
-          : value === 'Wd'
+          : value.endsWith('Wd') || value.startsWith('Nb')
             ? 'bg-wide/70 text-ink border-wide'
             : value === '•'
               ? 'bg-canvas text-ink-3 border-line'
@@ -55,6 +55,7 @@ function StatusPill({ match }: { match: MatchDTO }) {
     live: { text: 'LIVE', cls: 'bg-wicket text-white', dot: true },
     paused: { text: 'PAUSED', cls: 'bg-amber-400 text-ink', dot: false },
     innings_break: { text: 'INNINGS BREAK', cls: 'bg-white/15 text-white', dot: false },
+    interrupted: { text: 'INTERRUPTED', cls: 'bg-amber-400 text-ink', dot: false },
     completed: { text: 'RESULT', cls: 'bg-won text-white', dot: false },
   } as const;
   const s = map[match.status];
@@ -66,29 +67,18 @@ function StatusPill({ match }: { match: MatchDTO }) {
   );
 }
 
-export function LiveScorecard({ match, status, snapshotSeq }: { match: MatchDTO | null | undefined; status: SocketStatus; snapshotSeq: number }) {
-  const moment = useBigMoment(match?.lastEvent ?? null, snapshotSeq);
-
-  if (match === undefined) {
-    return <div className="h-[300px] animate-pulse rounded-2xl bg-panel/90" aria-label="Loading live score" />;
-  }
-  if (match === null) {
-    return (
-      <div className="rounded-2xl bg-panel p-6 text-white/80">
-        No match right now. The next one will start shortly.
-      </div>
-    );
-  }
+function MatchCard({ match, status, snapshotSeq }: { match: MatchDTO; status: SocketStatus; snapshotSeq: number }) {
+  const moment = useBigMoment(match.lastEvent ?? null, snapshotSeq);
 
   const batting = brandOf(match.battingTeam.short);
   const [legal = 0, partial = 0] = match.overs.split('.').map(Number);
-  const progress = ((legal * 6 + partial) / (match.totalOvers * 6)) * 100;
-  const overRuns = match.thisOver.reduce((sum, b) => sum + (b === 'Wd' ? 1 : Number(b) || 0), 0);
+  const progress = Math.min(((legal * 6 + partial) / (match.totalOvers * 6)) * 100, 100);
+  const overRuns = match.thisOverRuns;
   const currentOver = legal + (partial > 0 || match.thisOver.length === 0 ? 1 : 0);
   const lastBallFresh = !!match.lastEvent && match.lastEvent.seq > snapshotSeq;
 
   return (
-    <section aria-label="Live match" className="overflow-hidden rounded-2xl border border-line shadow-sm">
+    <div id={`match-${match.id}`} role="tabpanel" aria-label={`${match.battingTeam.name} v ${match.bowlingTeam.name}`} className="overflow-hidden rounded-2xl border border-line shadow-sm">
       {/* ---------- dark header ---------- */}
       <div
         className={`relative bg-panel px-5 pt-4 pb-5 text-white transition-[background] duration-700 sm:px-6 ${moment?.kind === 'WICKET' ? 'animate-shake' : ''}`}
@@ -101,10 +91,10 @@ export function LiveScorecard({ match, status, snapshotSeq }: { match: MatchDTO 
           <div className="flex min-w-0 items-center gap-2.5">
             <StatusPill match={match} />
             <span className="flex min-w-0 items-center gap-1.5 truncate text-sm text-white/75">
-              <TeamBadge short={match.battingTeam.short} size="sm" />
+              <TeamBadge short={match.battingTeam.short} logo={match.battingTeam.logo} size="sm" />
               <span className="truncate">{match.battingTeam.name}</span>
               <span className="text-white/40">v</span>
-              <TeamBadge short={match.bowlingTeam.short} size="sm" />
+              <TeamBadge short={match.bowlingTeam.short} logo={match.bowlingTeam.logo} size="sm" />
               <span className="hidden truncate sm:inline">{match.bowlingTeam.name}</span>
             </span>
           </div>
@@ -114,9 +104,13 @@ export function LiveScorecard({ match, status, snapshotSeq }: { match: MatchDTO 
           </span>
         </div>
 
+        {(match.title || match.venue) && (
+          <p className="mt-2 truncate text-xs text-white/50">{[match.title, match.venue].filter(Boolean).join(' · ')}</p>
+        )}
+
         <div className="mt-4 flex flex-wrap items-end justify-between gap-4">
           <p className="flex items-center gap-3" aria-live="off">
-            <TeamBadge short={match.battingTeam.short} size="xl" title={match.battingTeam.name} />
+            <TeamBadge short={match.battingTeam.short} logo={match.battingTeam.logo} size="xl" title={match.battingTeam.name} />
             <span className="text-5xl font-black tabular-nums sm:text-6xl">
               {match.runs}/{match.wickets}
             </span>
@@ -156,7 +150,8 @@ export function LiveScorecard({ match, status, snapshotSeq }: { match: MatchDTO 
               </>
             ) : match.need ? (
               <>
-                Target {match.target} · <strong className="text-white">Need {match.need.runs} off {match.need.balls} balls</strong>
+                Target {match.target}
+                {match.dls && <abbr title="Revised by the Duckworth-Lewis-Stern method (rain)"> (DLS)</abbr>} · <strong className="text-white">Need {match.need.runs} off {match.need.balls} balls</strong>
               </>
             ) : null}
             {match.firstInnings && (
@@ -228,7 +223,7 @@ export function LiveScorecard({ match, status, snapshotSeq }: { match: MatchDTO 
 
         <div>
           <div className="flex items-center justify-between text-[10px] font-bold tracking-widest text-ink-3">
-            <span>THIS OVER · {currentOver}</span>
+            <span>{match.status === 'completed' ? 'LAST OVER' : 'THIS OVER'} · {currentOver}</span>
             <span className="text-xs tracking-normal text-ink">{overRuns} runs</span>
           </div>
           <div className="mt-2.5 flex flex-wrap gap-2" aria-label={`This over: ${match.thisOver.join(', ') || 'no balls yet'}`}>
@@ -240,6 +235,111 @@ export function LiveScorecard({ match, status, snapshotSeq }: { match: MatchDTO 
           {match.lastEvent && <p className="mt-3 text-sm text-ink-2">{match.lastEvent.text}</p>}
         </div>
       </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------
+// Board: tabs for double-headers, next fixture, nothing-in-play state
+// ---------------------------------------------------------------------------------------------
+
+const startFormat = new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+
+export function countdown(startsAt: string, now: number) {
+  const mins = Math.round((new Date(startsAt).getTime() - now) / 60_000);
+  if (mins <= 0) return 'Starting soon';
+  if (mins < 60) return `in ${mins} min`;
+  const h = Math.floor(mins / 60);
+  if (h < 24) return `in ${h} h ${mins % 60} min`;
+  return `in ${Math.floor(h / 24)} d ${h % 24} h`;
+}
+
+function Fixture({ next, now, dark }: { next: UpcomingMatch; now: number; dark?: boolean }) {
+  return (
+    <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+      <span className="flex items-center gap-1.5 font-bold">
+        <TeamBadge short={next.home.short} logo={next.home.logo} size="sm" />
+        <span>{next.home.name}</span>
+        <span className={dark ? 'text-white/40' : 'text-ink-3'}>v</span>
+        <TeamBadge short={next.away.short} logo={next.away.logo} size="sm" />
+        <span>{next.away.name}</span>
+      </span>
+      <span className={`text-sm ${dark ? 'text-white/70' : 'text-ink-2'}`}>
+        {startFormat.format(new Date(next.startsAt))}
+        {next.venue && ` · ${next.venue}`}
+      </span>
+      <span className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${dark ? 'bg-white/15 text-white' : 'bg-brand/10 text-brand'}`}>
+        {countdown(next.startsAt, now)}
+      </span>
+    </div>
+  );
+}
+
+export function LiveScorecard({ board, status, snapshotSeqs }: { board: ScoreBoard | undefined; status: SocketStatus; snapshotSeqs: Record<string, number> }) {
+  const [selected, setSelected] = useState<string | null>(null);
+  const now = useNow(30_000);
+
+  if (board === undefined) {
+    return <div className="h-[300px] animate-pulse rounded-2xl bg-panel/90" aria-label="Loading live score" />;
+  }
+
+  const { matches, next } = board;
+  const current = matches.find((m) => m.id === selected) ?? matches[0];
+  const tabLabel = (m: MatchDTO) => {
+    const [a, b] = m.innings === 2 && m.firstInnings ? [m.firstInnings.team, m.battingTeam] : [m.battingTeam, m.bowlingTeam];
+    return `${a.short} v ${b.short}`;
+  };
+
+  return (
+    <section aria-label="Live score" className="space-y-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-[11px] font-bold tracking-widest text-ink-3 uppercase">{board.competition}</p>
+        {matches.length > 1 && (
+          <div role="tablist" aria-label="Matches" className="flex gap-1 rounded-full bg-canvas p-1">
+            {matches.map((m) => {
+              const active = m.id === current?.id;
+              const live = m.status !== 'completed';
+              return (
+                <button
+                  key={m.id}
+                  role="tab"
+                  aria-selected={active}
+                  aria-controls={`match-${m.id}`}
+                  onClick={() => setSelected(m.id)}
+                  className={`flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold ${active ? 'bg-white text-ink shadow-sm' : 'text-ink-2 hover:text-ink'}`}
+                >
+                  {live ? <span className="animate-live-dot h-1.5 w-1.5 rounded-full bg-wicket" /> : <span className="text-won">✓</span>}
+                  {tabLabel(m)}
+                  <span className="sr-only">{live ? '(live)' : '(result)'}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {current ? (
+        <MatchCard key={current.id} match={current} status={status} snapshotSeq={snapshotSeqs[current.id] ?? 0} />
+      ) : (
+        <div className="rounded-2xl bg-panel px-5 py-6 text-white sm:px-6">
+          <p className="text-lg font-black">No match in play right now</p>
+          {next ? (
+            <div className="mt-3 space-y-1">
+              <p className="text-[10px] font-bold tracking-widest text-white/50">NEXT MATCH</p>
+              <Fixture next={next} now={now} dark />
+            </div>
+          ) : (
+            <p className="mt-1 text-sm text-white/70">No upcoming matches are scheduled.</p>
+          )}
+        </div>
+      )}
+
+      {current && next && (
+        <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-line bg-white px-4 py-3 shadow-sm">
+          <span className="text-[10px] font-bold tracking-widest text-ink-3">NEXT</span>
+          <Fixture next={next} now={now} />
+        </div>
+      )}
     </section>
   );
 }

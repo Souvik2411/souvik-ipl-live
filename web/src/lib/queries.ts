@@ -2,6 +2,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteD
 import type {
   AdminTeamDTO,
   AdminTeamUpdate,
+  FeedHealthDTO,
   LoginInput,
   MatchDTO,
   NotifiableField,
@@ -21,6 +22,7 @@ export const qk = {
   subscriptions: ['subscriptions'] as const,
   notifications: ['notifications'] as const,
   adminTeams: ['admin', 'teams'] as const,
+  feed: ['admin', 'feed'] as const,
 };
 
 // ---------- Auth ----------
@@ -217,5 +219,14 @@ export function useMatchAction() {
       a.type === 'settings'
         ? api<{ match: MatchDTO }>('/api/admin/match/settings', { method: 'PATCH', body: a.body })
         : api<{ match: MatchDTO }>(`/api/admin/match/${a.type}`, { method: 'POST', body: 'body' in a ? a.body : undefined }),
+  });
+}
+
+/** Live score feed health (admin console). Refreshed often: it changes with every poll. */
+export function useFeedHealth() {
+  return useQuery({
+    queryKey: qk.feed,
+    queryFn: () => api<{ feed: FeedHealthDTO }>('/api/admin/feed').then((r) => r.feed),
+    refetchInterval: 10_000,
   });
 }

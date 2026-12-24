@@ -138,7 +138,7 @@ function DashboardInner({ user }: { user: UserDTO }) {
             </div>
           )}
 
-          <LiveScorecard match={score.match} status={score.status} snapshotSeq={score.snapshotSeq} />
+          <LiveScorecard board={score.board} status={score.status} snapshotSeqs={score.snapshotSeqs} />
 
           <section aria-labelledby="my-teams">
             <SectionHeading id="my-teams" title="My teams" aside={`${followedTeams.length} of ${teams.length || 10} subscribed`} />

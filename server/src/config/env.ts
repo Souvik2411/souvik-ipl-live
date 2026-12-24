@@ -21,7 +21,23 @@ const EnvSchema = z.object({
   ADMIN_PASSWORD: z.string().min(12).optional(),
   /** Run the match simulator inside the server (default). Set to "off" to drive scores from `npm run simulate`. */
   SIMULATOR: z.enum(['on', 'off']).default('on'),
-});
+  /** Live score source. Defaults to live BBL when a Sportmonks token is set, otherwise the simulator. */
+  SCORE_SOURCE: z.enum(['simulator', 'bbl']).optional(),
+  SPORTMONKS_API_TOKEN: z.string().trim().optional(),
+  /** Sportmonks league id of the Big Bash League. */
+  BBL_LEAGUE_ID: z.coerce.number().int().positive().default(5),
+  /** Seconds between live polls (the free plan allows 180 calls an hour per endpoint). */
+  BBL_POLL_SECONDS: z.coerce.number().int().min(10).max(300).default(25),
+})
+  .transform((e) => ({
+    ...e,
+    SPORTMONKS_API_TOKEN: e.SPORTMONKS_API_TOKEN || undefined,
+    SCORE_SOURCE: e.SCORE_SOURCE ?? (e.SPORTMONKS_API_TOKEN ? 'bbl' : 'simulator'),
+  }))
+  .refine((e) => e.SCORE_SOURCE !== 'bbl' || e.SPORTMONKS_API_TOKEN, {
+    message: 'SCORE_SOURCE=bbl needs SPORTMONKS_API_TOKEN',
+    path: ['SPORTMONKS_API_TOKEN'],
+  });
 
 const parsed = EnvSchema.safeParse(process.env);
 

@@ -1,31 +1,43 @@
-import type { Document } from 'mongodb';
-import type { ScoreMessage } from '@ipl/shared';
-import { toMatchDTO, type MatchState } from '../simulator/match-sim';
-import { getLiveMatch, matchCollection } from '../simulator/match-store';
+import type { ScoreMessage, ScoreSource } from '@ipl/shared';
+import { bblCollection } from '../bbl/store';
+import { matchCollection } from '../simulator/match-store';
 import { watchCollection, type WatcherHandle } from './change-stream';
+import { currentBoard } from './score-board';
 
-export async function currentScore(): Promise<ScoreMessage> {
-  const match = await getLiveMatch();
-  return { type: 'score', match: match ? toMatchDTO(match) : null };
+/** Several fixtures can be written in one poll: coalesce them into a single broadcast. */
+const COALESCE_MS = 100;
+
+export async function currentScore(source: ScoreSource): Promise<ScoreMessage> {
+  return { type: 'board', board: await currentBoard(source) };
 }
 
 /**
- * Watches the `matches` collection and pushes every change to /ws/score viewers.
+ * Watches the source's collection (`matches` for the simulator, `bbl_matches` for BBL) and pushes the scoreboard to /ws/score viewers on every change,
+ * whoever made it (simulator, BBL poller, or a manual edit in mongosh).
  * Not durable on purpose: a live score only needs the latest state, which new viewers get on connect.
  */
-export function startScoreStream(scoreHub: { broadcast(msg: ScoreMessage): void }): WatcherHandle {
-  return watchCollection({
-    name: 'matches',
-    collection: () => matchCollection() as never,
+export function startScoreStream(scoreHub: { broadcast(msg: ScoreMessage): void }, source: ScoreSource): WatcherHandle {
+  let timer: NodeJS.Timeout | undefined;
+  const push = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      currentScore(source)
+        .then((msg) => scoreHub.broadcast(msg))
+        .catch(() => undefined); // the next change (or reconnect snapshot) will catch viewers up
+    }, COALESCE_MS);
+  };
+
+  const handle = watchCollection({
+    name: source === 'bbl' ? 'bbl_matches' : 'matches',
+    collection: () => (source === 'bbl' ? bblCollection() : matchCollection()) as never,
     durable: false,
-    onEvent: async (event) => {
-      if (event.operationType === 'delete') {
-        scoreHub.broadcast({ type: 'score', match: null });
-        return;
-      }
-      // Replace events (the simulator) carry the exact document; updates (e.g. mongosh) are looked up.
-      const doc = 'fullDocument' in event ? (event.fullDocument as Document | undefined) : undefined;
-      if (doc) scoreHub.broadcast({ type: 'score', match: toMatchDTO(doc as MatchState) });
-    },
+    onEvent: async () => push(),
   });
+  return {
+    ready: handle.ready,
+    async stop() {
+      clearTimeout(timer);
+      await handle.stop();
+    },
+  };
 }

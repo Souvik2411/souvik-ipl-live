@@ -18,17 +18,65 @@ import { TeamBadge } from '../components/TeamBadge';
 import { useToast } from '../components/Toasts';
 import { Logo } from '../components/TopBar';
 import { ApiRequestError } from '../lib/api';
-import { plural } from '../lib/format';
-import { useAdminTeams, useAdminUpdateTeam, useLogout, useMatchAction } from '../lib/queries';
+import { plural, timeAgo, useNow } from '../lib/format';
+import { useAdminTeams, useAdminUpdateTeam, useFeedHealth, useLogout, useMatchAction } from '../lib/queries';
 import { useLiveScore } from '../realtime/useLiveScore';
 
-function MatchControls() {
-  const toast = useToast();
+/** Live score section: the scorecard, plus simulator controls or (for real BBL data) the feed's health. */
+function LiveScoreSection() {
   const score = useLiveScore();
+  return (
+    <section className="space-y-4" aria-labelledby="match-heading">
+      <h2 id="match-heading" className="text-lg font-black">
+        Live score
+      </h2>
+      <LiveScorecard board={score.board} status={score.status} snapshotSeqs={score.snapshotSeqs} />
+      {score.board?.source === 'bbl' ? <FeedHealth /> : score.board ? <MatchControls match={score.board.matches[0] ?? null} /> : null}
+    </section>
+  );
+}
+
+function FeedHealth() {
+  const q = useFeedHealth();
+  const now = useNow(10_000);
+  const f = q.data;
+  if (!f) return <div className="h-28 animate-pulse rounded-2xl bg-canvas" aria-label="Loading feed health" />;
+  const ok = f.pollerActive && !f.lastError;
+  const rows: [string, string][] = [
+    ['Source', 'Sportmonks Cricket API · Big Bash League'],
+    ['Last poll', f.lastPollAt ? timeAgo(f.lastPollAt, now) : 'never'],
+    ['Last success', f.lastSuccessAt ? timeAgo(f.lastSuccessAt, now) : 'never'],
+    ['API calls left this hour', f.rateLimit ? `${f.rateLimit.remaining} of ${f.rateLimit.limit}` : 'unknown'],
+    ['Tracking', f.tracking.length ? f.tracking.join(', ') : 'nothing due: waiting for the next match'],
+    ['Next poll', f.nextPollAt ? new Date(f.nextPollAt).toLocaleTimeString() : '–'],
+  ];
+  return (
+    <div className="rounded-2xl border border-line bg-white p-4 shadow-sm">
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-sm font-bold text-ink-2">Feed health</p>
+        <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-bold ${ok ? 'bg-won/10 text-won' : 'bg-amber-100 text-amber-800'}`}>
+          <span className={`h-1.5 w-1.5 rounded-full ${ok ? 'bg-won' : 'bg-amber-500'}`} />
+          {!f.pollerActive ? 'Poller not running' : f.lastError ? 'Problem' : 'Healthy'}
+        </span>
+      </div>
+      <dl className="mt-3 grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
+        {rows.map(([k, v]) => (
+          <div key={k} className="flex justify-between gap-3 border-b border-line/60 pb-1.5">
+            <dt className="text-ink-3">{k}</dt>
+            <dd className="text-right font-bold">{v}</dd>
+          </div>
+        ))}
+      </dl>
+      {f.lastError && <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">Last error: {f.lastError}</p>}
+    </div>
+  );
+}
+
+function MatchControls({ match: m }: { match: import('@ipl/shared').MatchDTO | null }) {
+  const toast = useToast();
   const action = useMatchAction();
   const [home, setHome] = useState<TeamShort>('RCB');
   const [away, setAway] = useState<TeamShort>('CSK');
-  const m = score.match;
 
   const run = (a: Parameters<typeof action.mutate>[0], success: string) =>
     action.mutate(a, {
@@ -50,12 +98,7 @@ function MatchControls() {
   );
 
   return (
-    <section className="space-y-4" aria-labelledby="match-heading">
-      <h2 id="match-heading" className="text-lg font-black">
-        Live match
-      </h2>
-      <LiveScorecard match={m} status={score.status} snapshotSeq={score.snapshotSeq} />
-
+    <div>
       <div className="grid gap-4 rounded-2xl border border-line bg-white p-4 shadow-sm md:grid-cols-2">
         <form
           className="space-y-3"
@@ -113,7 +156,7 @@ function MatchControls() {
           </label>
         </div>
       </div>
-    </section>
+    </div>
   );
 }
 
@@ -230,7 +273,7 @@ export function AdminConsole({ user }: { user: UserDTO }) {
       </header>
 
       <main className="mx-auto max-w-6xl space-y-10 px-4 py-8 sm:px-6">
-        <MatchControls />
+        <LiveScoreSection />
 
         <section aria-labelledby="teams-heading">
           <div className="mb-3 flex flex-wrap items-end justify-between gap-2">

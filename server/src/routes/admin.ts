@@ -1,12 +1,16 @@
 import { Router } from 'express';
 import { isValidObjectId } from 'mongoose';
-import { adminTeamUpdateSchema, type AdminTeamDTO, type AdminTeamUpdate } from '@ipl/shared';
+import { adminTeamUpdateSchema, type AdminTeamDTO, type AdminTeamUpdate, type FeedHealthDTO } from '@ipl/shared';
+import { env } from '../config/env';
 import { HttpError } from '../lib/http-error';
 import { logger } from '../lib/logger';
 import { byTeamOrder, toTeamDTO } from '../lib/serialize';
 import { currentUser, requireAdmin, requireAuth } from '../middleware/auth';
 import { validateBody } from '../middleware/validate';
-import { SubscriptionModel, TeamModel } from '../models';
+import { FeedStatusModel, SubscriptionModel, TeamModel } from '../models';
+
+/** The poller normally writes every 25 s, and at least every 30 min while idle. */
+const FEED_STALE_MS = 35 * 60_000;
 
 export const adminRouter = Router();
 adminRouter.use(requireAuth, requireAdmin);
@@ -43,4 +47,23 @@ adminRouter.patch('/teams/:id', validateBody(adminTeamUpdateSchema), async (req,
   }
 
   res.json({ team: toTeamDTO(team), changed });
+});
+
+/** Health of the live score feed (admin console). */
+adminRouter.get('/feed', async (_req, res) => {
+  const source = env.SCORE_SOURCE;
+  const status = source === 'bbl' ? await FeedStatusModel.findById('bbl').lean() : null;
+  const iso = (d: Date | null | undefined) => (d ? d.toISOString() : null);
+  const feed: FeedHealthDTO = {
+    source,
+    // The poller writes after every step; silence for a few minutes means no instance is polling.
+    pollerActive: !!status?.updatedAt && Date.now() - status.updatedAt.getTime() < FEED_STALE_MS,
+    lastPollAt: iso(status?.lastPollAt),
+    lastSuccessAt: iso(status?.lastSuccessAt),
+    lastError: status?.lastError ?? null,
+    rateLimit: status?.rateLimit?.limit != null ? { limit: status.rateLimit.limit, remaining: status.rateLimit.remaining ?? 0 } : null,
+    tracking: status?.tracking ?? [],
+    nextPollAt: iso(status?.nextPollAt),
+  };
+  res.json({ feed });
 });
