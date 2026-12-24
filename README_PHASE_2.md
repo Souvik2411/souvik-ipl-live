@@ -5,6 +5,9 @@
 
 Phase 1 delivered every requirement of the brief and is live at https://souvik-ipl-live.onrender.com. Phase 2 has two goals:
 
+**Phase 2 preview:** https://souvik-ipl-live-phase2.onrender.com (live Big Bash League scores)
+<sub>A separate Render service built from this branch, on the free tier and not kept awake: the first load can take about a minute. It may be offline outside demos.</sub>
+
 | # | Goal | Status |
 |---|---|---|
 | 1 | Understand and improve the architecture diagram | ✅ Done, see below and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
@@ -19,6 +22,7 @@ Phase 1 delivered every requirement of the brief and is live at https://souvik-i
 | 2026‑12‑18 – 20 | **Phase 1** built, tested (51 tests), deployed and submitted from `main`. |
 | 2026‑12‑24 | Phase 2 started on its own branch; `main` stays as submitted, `master` is a backup copy. |
 | 2026‑12‑24 | Architecture diagram reworked into an overview plus step-by-step flows; full write-up in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). |
+| 2026‑12‑24 | Phase 2 preview deployed as a second Render service from this branch; the submitted site is unchanged. |
 | 2026‑12‑24 | **Live BBL scores**: a poller for the Sportmonks Cricket API replaces the simulator in production (the simulator stays for development). Tabs for double-headers, latest result + next-match countdown, feed health in the admin console. 67 tests. |
 
 ---
