@@ -7,6 +7,8 @@ Follow your IPL teams and get notified **the moment anything about them changes*
 
 ![Dashboard](docs/dashboard.png)
 
+> **Phase 2 in progress** on this branch: real Big Bash League live scores and a reworked architecture. See [README_PHASE_2.md](README_PHASE_2.md) and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
 ---
 
 ## What it does
